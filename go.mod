@@ -6,8 +6,8 @@ require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/caddyserver/certmagic v0.25.6
 	github.com/libdns/libdns v1.1.1
-	github.com/mholt/acmez/v3 v3.1.7
-	github.com/miekg/dns v1.1.73
+	github.com/mholt/acmez/v3 v3.2.0
+	github.com/miekg/dns v1.1.74
 	github.com/rkstraessler/ReikemMailClient_GO v1.0.0
 	go.uber.org/zap v1.28.0
 )
