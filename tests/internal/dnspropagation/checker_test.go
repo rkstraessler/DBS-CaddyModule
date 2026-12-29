@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/libdns/libdns"
@@ -88,6 +89,44 @@ func TestWaitRejectsUnconfirmedTXT(t *testing.T) {
 			}
 		})
 	}
+}
+
+// DBS nameservers replay their previous answer to an identical packet, including
+// a negative one that predates the record, for longer than the propagation timeout.
+func TestWaitBypassesNameserverCache(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const zone = "example.test."
+		published := time.Now().Add(time.Second)
+		cache := make(map[string]*dns.Msg)
+		checker := dnspropagation.Checker{
+			LookupNS: func(context.Context, string) ([]*net.NS, error) {
+				return []*net.NS{{Host: "ns1.example.test."}}, nil
+			},
+			Exchange: func(_ context.Context, query *dns.Msg, _ string) (*dns.Msg, error) {
+				packet := query.Copy()
+				packet.Id = 0
+				key, err := packet.Pack()
+				if err != nil {
+					return nil, err
+				}
+				if answer, ok := cache[string(key)]; ok {
+					return answer, nil
+				}
+				answer := new(dns.Msg).SetReply(query)
+				answer.Authoritative = true
+				if !time.Now().Before(published) {
+					answer.Answer = []dns.RR{txt(zone, "current-value")}
+				}
+				cache[string(key)] = answer
+				return answer, nil
+			},
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+		defer cancel()
+		if err := checker.Wait(ctx, zone, []libdns.Record{libdns.TXT{Name: "@", Text: "current-value"}}); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func txt(name string, parts ...string) *dns.TXT {
