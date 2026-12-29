@@ -3,6 +3,7 @@ package dnspropagation
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"net"
 	"strings"
@@ -67,6 +68,12 @@ func (c Checker) check(ctx context.Context, zone string, records []libdns.Record
 func (c Checker) checkTXT(ctx context.Context, nameserver, name, value string) error {
 	query := new(dns.Msg).SetQuestion(name, dns.TypeTXT)
 	query.RecursionDesired = false
+	// DBS nameservers replay cached answers to identical packets, so an early
+	// negative answer can outlive the propagation timeout. A random EDNS option
+	// makes every query unique and gets a fresh answer.
+	query.SetEdns0(1232, false)
+	opt := query.IsEdns0()
+	opt.Option = append(opt.Option, &dns.EDNS0_LOCAL{Code: dns.EDNS0LOCALSTART, Data: []byte(rand.Text())})
 	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	answer, err := c.Exchange(queryCtx, query, net.JoinHostPort(nameserver, "53"))
